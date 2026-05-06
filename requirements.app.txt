@@ -1,0 +1,11 @@
+numpy
+scipy
+soundfile
+Flask
+requests
+transformers<4.40
+accelerate
+sentencepiece
+huggingface_hub
+TTS==0.22.0
+torchcodec

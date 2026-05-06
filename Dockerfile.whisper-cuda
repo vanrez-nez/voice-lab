@@ -1,0 +1,52 @@
+FROM nvidia/cuda:12.6.3-devel-ubuntu24.04 AS build
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    cmake \
+    git \
+    libcurl4-openssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+RUN git clone --depth 1 --recursive https://github.com/ggml-org/whisper.cpp.git .
+
+RUN ln -sf /usr/local/cuda/targets/x86_64-linux/lib/stubs/libcuda.so /usr/local/cuda/targets/x86_64-linux/lib/stubs/libcuda.so.1
+
+ENV LIBRARY_PATH=/usr/local/cuda/targets/x86_64-linux/lib/stubs
+ENV LD_LIBRARY_PATH=/usr/local/cuda/targets/x86_64-linux/lib/stubs
+
+RUN cmake -B build \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CUDA_ARCHITECTURES=61 \
+    -DGGML_CUDA=1 \
+    -DWHISPER_BUILD_SERVER=ON \
+    && cmake --build build --config Release --target whisper-server -j"$(nproc)"
+
+FROM nvidia/cuda:12.6.3-runtime-ubuntu24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH=/app/build/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    ffmpeg \
+    libcurl4 \
+    libgomp1 \
+    bash \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY --from=build /app/build/bin/whisper-server /app/build/bin/whisper-server
+COPY --from=build /app/build/src/libwhisper.so* /usr/local/lib/
+COPY --from=build /app/build/ggml/src/libggml*.so* /usr/local/lib/
+COPY --from=build /app/build/ggml/src/ggml-cpu/libggml*.so* /usr/local/lib/
+COPY --from=build /app/build/ggml/src/ggml-cuda/libggml*.so* /usr/local/lib/
+COPY --from=build /app/models /app/models
+
+RUN ldconfig

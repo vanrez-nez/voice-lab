@@ -1,0 +1,106 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime-gpu
+    image: voice-lab:app
+    gpus: all
+    ports:
+      - "7860:7860"
+    environment:
+      PORT: "7860"
+      XTTS_DEVICE: gpu
+      WHISPER_MODELS: small=http://whisper-small:8080,medium=http://whisper-medium:8080,large-v3=http://whisper-large-v3:8080,large-v3-turbo=http://whisper-large-v3-turbo:8080
+      WHISPER_MODEL: small
+      CHAT_BACKEND: local
+      CHAT_MODEL: gpt-4o-mini
+    volumes:
+      - ./.tts-cache:/root/.local/share/tts
+      - ./outputs:/workspace/outputs
+      - ./references:/workspace/references
+    depends_on:
+      whisper-small:
+        condition: service_started
+      whisper-medium:
+        condition: service_started
+
+  whisper-small:
+    build:
+      context: .
+      dockerfile: Dockerfile.whisper-cuda
+    image: voice-lab:whisper-cuda
+    gpus: all
+    working_dir: /workspace
+    environment:
+      WHISPER_MODEL_NAME: small
+      WHISPER_DEVICE: gpu
+      WHISPER_DEVICE_ID: "0"
+    entrypoint:
+      - /workspace/scripts/whisper_entrypoint.sh
+    expose:
+      - "8080"
+    volumes:
+      - ./:/workspace:ro
+      - ./whisper-models:/models
+
+  whisper-medium:
+    build:
+      context: .
+      dockerfile: Dockerfile.whisper-cuda
+    image: voice-lab:whisper-cuda
+    gpus: all
+    working_dir: /workspace
+    environment:
+      WHISPER_MODEL_NAME: medium
+      WHISPER_DEVICE: gpu
+      WHISPER_DEVICE_ID: "0"
+    entrypoint:
+      - /workspace/scripts/whisper_entrypoint.sh
+    expose:
+      - "8080"
+    volumes:
+      - ./:/workspace:ro
+      - ./whisper-models:/models
+
+  whisper-large-v3:
+    profiles:
+      - large
+    build:
+      context: .
+      dockerfile: Dockerfile.whisper-cuda
+    image: voice-lab:whisper-cuda
+    gpus: all
+    working_dir: /workspace
+    environment:
+      WHISPER_MODEL_NAME: large-v3
+      WHISPER_DEVICE: gpu
+      WHISPER_DEVICE_ID: "0"
+    entrypoint:
+      - /workspace/scripts/whisper_entrypoint.sh
+    expose:
+      - "8080"
+    volumes:
+      - ./:/workspace:ro
+      - ./whisper-models:/models
+
+  whisper-large-v3-turbo:
+    profiles:
+      - large
+    build:
+      context: .
+      dockerfile: Dockerfile.whisper-cuda
+    image: voice-lab:whisper-cuda
+    gpus: all
+    working_dir: /workspace
+    environment:
+      WHISPER_MODEL_NAME: large-v3-turbo
+      WHISPER_DEVICE: gpu
+      WHISPER_DEVICE_ID: "0"
+    entrypoint:
+      - /workspace/scripts/whisper_entrypoint.sh
+    expose:
+      - "8080"
+    volumes:
+      - ./:/workspace:ro
+      - ./whisper-models:/models
