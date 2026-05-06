@@ -1,76 +1,83 @@
 # Voice Lab
 
-This workspace compares high-quality speech systems that explicitly support Spanish and combines them into one compose-based lab.
+Voice Lab is a compose-based workspace for Spanish speech workflows:
 
-Selected models:
-
-- `XTTS-v2` from Coqui
-- `F5-Spanish` from the F5-TTS project
-- `Bark` from Suno
-- `MeloTTS` from MyShell
-- `Fish Speech` is documented as the strongest open-source candidate, but the current machine only has a GTX 1060 6GB, while the Fish docs recommend at least 24GB VRAM for S2 inference.
-- `whisper.cpp` is used for local speech-to-text in the integrated chat path, with selectable `small`, `medium`, `large-v3`, and `large-v3-turbo` models in the UI.
-
-The repo keeps the setup intentionally small:
-
-- `prompts/es_latam.json` holds the test prompts.
-- `scripts/common.py` contains shared audio helpers.
-- `scripts/*.py` are simple standalone runners.
-
-The runners are meant to be executed inside a Python 3.11 Docker environment, because the host Python is 3.14 and does not ship `pip` or `venv`.
-
-Use two installs:
-
-- `requirements-melo.txt` for generating the Spanish reference clip with MeloTTS.
-- `requirements.txt` for the core comparison stack: XTTS-v2, F5-Spanish, and Bark.
-
-Recommended run order:
-
-1. `scripts/make_reference.py`
-2. `scripts/melo_test.py`
-3. `scripts/xtts_test.py`
-4. `scripts/f5_spanish_test.py`
-5. `scripts/bark_test.py`
-
-Fish Speech is kept as a skip-check until a machine with at least 24GB VRAM is available.
+- `STT`: browser microphone or file transcription through whisper.cpp
+- `TTS`: XTTS-v2 voice cloning with file and streaming playback modes
+- `Chat`: microphone or text input, STT transcription, reply generation, and XTTS synthesis
+- `Frontend`: a React/Vite UI served by the Flask gateway
 
 ## Compose Stack
 
-Bring up the full lab with a single command:
+Start the default stack:
 
 ```bash
 docker compose up --build
 ```
 
-This starts:
+Open `http://127.0.0.1:7860`.
 
-- the React frontend and Flask orchestration app on `http://127.0.0.1:7860`
-- whisper.cpp as internal compose services consumed by the Flask gateway
+The default stack starts:
 
-The app image is built from this repo. The default stack starts `small` and `medium` whisper services and uses downloaded ggml models from `./whisper-models`. The `large-v3` and `large-v3-turbo` services are available under the `large` compose profile because loading all four models at once can exhaust 6GB GPUs. Browser traffic should go through the single Flask origin on port `7860`; whisper ports are not published to the host in the default compose stack.
+- the Flask gateway and React app on port `7860`
+- `whisper-small`
+- `whisper-medium`
 
-To activate the large services, free VRAM first, then run:
+The app routes browser traffic through the Flask gateway. Whisper services are internal compose services and are not published to the host.
+
+## STT Models
+
+The STT tab exposes the configured whisper.cpp models in the model selector. The default compose stack exposes:
+
+- `small`
+- `medium`
+- `large-v3`
+- `large-v3-turbo`
+
+The default running services are `small` and `medium`. The large model services are defined under the `large` compose profile because loading all models at once can exhaust 6GB GPUs.
+
+To activate large models, stop the smaller services first:
 
 ```bash
 docker compose stop whisper-small whisper-medium
 docker compose --profile large up -d whisper-large-v3 whisper-large-v3-turbo
 ```
 
-## Product Surface
+Model files are stored in `./whisper-models` and mounted into the whisper containers. If a configured model file is missing, `scripts/whisper_entrypoint.sh` downloads it on service startup.
 
-The frontend is one product with three sections:
+The STT tab also shows a browser-side response measurement. This measures front-end request time from fetch start through JSON parsing; it is not backend inference timing.
 
-- `XTTS` for voice cloning, streaming, uploads, deletes, and parameter testing
-- `whisper.cpp` for file transcription and transcription parameter exploration
-- `Bidirectional Chat` for mic/text input, whisper transcription, reply generation, and XTTS synthesis
+## TTS
 
-The integrated chat uses a local reply backend by default. If you want an external text backend, set `CHAT_BACKEND=openai` plus `OPENAI_API_KEY` and `OPENAI_BASE_URL`.
+The TTS tab uses XTTS-v2 through `scripts/xtts_web.py`.
 
-## XTTS Web UI
+Default voice cloning uses root `reference.wav`. Uploaded `.wav`, `.mp3`, and `.flac` references are saved under `references/` and appear in the voice selector.
 
-The XTTS interface is part of the shared React/Vite frontend backed by the Flask gateway in `scripts/xtts_web.py`.
+Generated TTS files are saved under `outputs/xtts/web`. The UI supports:
 
-Install and build the frontend assets:
+- `File`: waits for synthesis to finish and returns a WAV
+- `Stream`: plays PCM chunks in the browser while XTTS is generating and saves the completed WAV
+
+## Chat
+
+The Chat tab combines the same STT and TTS paths:
+
+1. Transcribe microphone input with the selected whisper model, or accept typed text.
+2. Generate a short reply with the configured chat backend.
+3. Synthesize the reply through XTTS.
+
+The default chat backend is local and deterministic. To use an OpenAI-compatible backend, set:
+
+```bash
+CHAT_BACKEND=openai
+OPENAI_API_KEY=...
+OPENAI_BASE_URL=...
+CHAT_MODEL=...
+```
+
+## Frontend Development
+
+Build the frontend assets:
 
 ```bash
 cd frontend
@@ -79,18 +86,7 @@ npm run build
 cd ..
 ```
 
-Open `http://127.0.0.1:7860`. Generated WAV files are saved in `outputs/xtts/web`.
-
-The XTTS section has two generation modes:
-
-- `Generate File` waits for XTTS to finish, then returns a complete WAV.
-- `Stream` uses XTTS-v2's lower-level `inference_stream` API and plays streamed PCM chunks with the browser Web Audio API while inference is still running. The streamed audio is also written to `outputs/xtts/web` as a complete WAV when finished.
-
-Voice references can be uploaded from the UI. Uploaded `.wav`, `.mp3`, and `.flac` files are saved under `references/` and appear in the voice selector. The original root `reference.wav` remains available.
-
-Generated files can be deleted from the UI. Deleting a generated item removes both its `.wav` file and matching `.json` metadata file.
-
-For frontend development, run the Flask app on port `7860`, then start Vite in another terminal:
+For frontend development, run Flask on port `7860`, then start Vite:
 
 ```bash
 cd frontend
@@ -99,10 +95,14 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api/lab` and `/audio` requests to Flask.
 
-## Whisper Section
+## Project Layout
 
-The whisper.cpp section transcribes uploaded `.wav`, `.mp3`, `.flac`, `.webm`, and `.ogg` clips through the Flask gateway. Parameters exposed in the UI are forwarded to the selected internal whisper.cpp service. The STT tab also shows browser-side response time measured from request start through JSON parsing; this is a front-end request metric, not backend inference timing.
+- `scripts/xtts_web.py`: Flask gateway, XTTS orchestration, STT routing, chat flow
+- `scripts/whisper_entrypoint.sh`: whisper.cpp model download and server startup
+- `frontend/`: React/Vite UI
+- `Dockerfile`: app image
+- `Dockerfile.whisper-cuda`: whisper.cpp CUDA image
+- `compose.yml`: app and whisper service wiring
+- `requirements.app.txt`: Python dependencies for the current app
 
-## Chat Section
-
-The chat section records or accepts typed input, sends audio through the same gateway to whisper.cpp, generates a reply, and synthesizes the reply with XTTS. The default reply backend is local and deterministic, which keeps the compose stack self-contained. You can switch to an OpenAI-compatible backend through environment variables if you want a smarter conversational layer.
+Generated outputs, downloaded models, uploaded references, frontend build output, and local caches are ignored by Git.

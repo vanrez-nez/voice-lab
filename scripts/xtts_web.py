@@ -22,9 +22,6 @@ from TTS.tts.configs.xtts_config import XttsConfig
 from TTS.tts.models.xtts import Xtts
 from werkzeug.utils import secure_filename
 
-from common import OUTPUTS
-
-
 MODEL = "tts_models/multilingual/multi-dataset/xtts_v2"
 MODEL_DIR = Path.home() / ".local" / "share" / "tts" / "tts_models--multilingual--multi-dataset--xtts_v2"
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +29,7 @@ FRONTEND_DIST = ROOT / "frontend" / "dist"
 REFERENCE = ROOT / "reference.wav"
 REFERENCES_DIR = ROOT / "references"
 REFERENCE_EXTENSIONS = {".wav", ".mp3", ".flac"}
+OUTPUTS = ROOT / "outputs"
 WEB_OUTPUTS = OUTPUTS / "xtts" / "web"
 WHISPER_OUTPUTS = OUTPUTS / "whisper"
 CHAT_OUTPUTS = OUTPUTS / "chat"

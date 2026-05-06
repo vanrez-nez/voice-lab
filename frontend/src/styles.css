@@ -231,8 +231,7 @@ input {
   font-size: 12px;
 }
 
-.waveform,
-.spectrogram {
+.waveform {
   width: 100%;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -242,10 +241,6 @@ input {
 
 .waveform {
   min-height: 48px;
-}
-
-.spectrogram {
-  min-height: 56px;
 }
 
 .secondary-upload {

@@ -2,7 +2,6 @@ import React from "react";
 import { Mic, Pause, Play } from "lucide-react";
 import WaveSurfer from "wavesurfer.js";
 import RecordPlugin from "wavesurfer.js/dist/plugins/record.esm.js";
-import SpectrogramPlugin from "wavesurfer.js/dist/plugins/spectrogram.esm.js";
 
 export class PcmStreamPlayer {
   private audioContext: AudioContext | null = null;
@@ -93,7 +92,6 @@ export const PushToTalkRecorder = React.forwardRef<PushToTalkHandle, PushToTalkR
   ref,
 ) {
   const waveRef = React.useRef<HTMLDivElement | null>(null);
-  const spectrogramRef = React.useRef<HTMLDivElement | null>(null);
   const wavesurferRef = React.useRef<WaveSurfer | null>(null);
   const recorderRef = React.useRef<RecordPlugin | null>(null);
   const durationRef = React.useRef(0);
@@ -102,7 +100,7 @@ export const PushToTalkRecorder = React.forwardRef<PushToTalkHandle, PushToTalkR
   const [durationMs, setDurationMs] = React.useState(0);
 
   React.useEffect(() => {
-    if (!waveRef.current || !spectrogramRef.current) return;
+    if (!waveRef.current) return;
     const recorder = RecordPlugin.create({
       scrollingWaveform: true,
       scrollingWaveformWindow: 6,
@@ -121,16 +119,7 @@ export const PushToTalkRecorder = React.forwardRef<PushToTalkHandle, PushToTalkR
       barGap: 1,
       barRadius: 2,
       normalize: true,
-      plugins: [
-        recorder,
-        SpectrogramPlugin.create({
-          container: spectrogramRef.current,
-          height: 88,
-          fftSamples: 512,
-          labels: false,
-          colorMap: "roseus",
-        }),
-      ],
+      plugins: [recorder],
     });
     recorderRef.current = recorder;
     wavesurferRef.current = wavesurfer;
@@ -233,7 +222,6 @@ export const PushToTalkRecorder = React.forwardRef<PushToTalkHandle, PushToTalkR
       </button>
       <div className="recording-status">{recording ? `${(durationMs / 1000).toFixed(1)} s` : "Mic ready"}</div>
       <div className="waveform" ref={waveRef} />
-      <div className="spectrogram" ref={spectrogramRef} />
     </div>
   );
 });
@@ -246,14 +234,13 @@ type WaveAudioPlayerProps = {
 
 export function WaveAudioPlayer({ src, blob = null, compact = false }: WaveAudioPlayerProps) {
   const waveRef = React.useRef<HTMLDivElement | null>(null);
-  const spectrogramRef = React.useRef<HTMLDivElement | null>(null);
   const wavesurferRef = React.useRef<WaveSurfer | null>(null);
   const [playing, setPlaying] = React.useState(false);
   const [ready, setReady] = React.useState(false);
   const [error, setError] = React.useState("");
 
   React.useEffect(() => {
-    if (!waveRef.current || !spectrogramRef.current || (!src && !blob)) return;
+    if (!waveRef.current || (!src && !blob)) return;
     setReady(false);
     setPlaying(false);
     setError("");
@@ -268,15 +255,6 @@ export function WaveAudioPlayer({ src, blob = null, compact = false }: WaveAudio
       barGap: 1,
       barRadius: 2,
       normalize: true,
-      plugins: [
-        SpectrogramPlugin.create({
-          container: spectrogramRef.current,
-          height: compact ? 56 : 78,
-          fftSamples: 512,
-          labels: false,
-          colorMap: "roseus",
-        }),
-      ],
     });
     wavesurferRef.current = wavesurfer;
     const unsubReady = wavesurfer.on("ready", () => setReady(true));
@@ -313,7 +291,6 @@ export function WaveAudioPlayer({ src, blob = null, compact = false }: WaveAudio
       </button>
       <div className="audio-visuals">
         <div className="waveform" ref={waveRef} />
-        <div className="spectrogram" ref={spectrogramRef} />
         {error && <div className="muted small">{error}</div>}
       </div>
     </div>
